@@ -1,0 +1,9 @@
+STATUS.md
+memory
+memory/
+.env
+.env.*
+node_modules/
+dist/
+.DS_Store
+*.log

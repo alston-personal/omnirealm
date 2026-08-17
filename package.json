@@ -1,0 +1,12 @@
+{
+  "name": "omnirealm",
+  "version": "1.0.0",
+  "description": "Web3 Tactical Grid Battler & Procedural NFT Battleground",
+  "main": "index.html",
+  "scripts": {
+    "dev": "python3 -m http.server 3333"
+  },
+  "keywords": ["web3", "nft", "game", "tactical", "tcg"],
+  "author": "Alston",
+  "license": "MIT"
+}
