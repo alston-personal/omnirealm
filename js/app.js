@@ -1,27 +1,25 @@
-// Main Application Controller & View Routing for OmniRealm
+// Main App Controller for OmniRealm 7x7 Squad Battleground
 
 class AppController {
   constructor() {
-    this.currentView = 'view-altar'; // view-altar, view-realms, view-battle, view-vault
+    this.currentView = 'view-altar';
     this.currentAvatar = null;
     this.reserveAvatars = [];
     this.selectedRealm = null;
     this.userVault = {
-      shard: 1200,
-      usdc: 25,
-      stones: ['熔岩覺醒印記']
+      shard: 1500,
+      usdc: 30,
+      stones: ['熔岩要塞地塊 #01']
     };
 
     this.init();
   }
 
   async init() {
-    // 1. Setup Audio on first user interaction
     document.addEventListener('click', () => {
       if (window.AudioFX) window.AudioFX.init();
     }, { once: true });
 
-    // 2. Setup Navigation Buttons
     document.querySelectorAll('.nav-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
         const viewId = e.currentTarget.getAttribute('data-view');
@@ -29,19 +27,12 @@ class AppController {
       });
     });
 
-    // 3. Load default starter Avatar
     await this.selectPreset('preset_bayc');
-
-    // 4. Setup Image Upload & Dropzone
     this.setupDropzone();
-
-    // 5. Render Realms & Lineage
     this.renderRealms();
 
-    // 6. Hook Combat State Changes
     window.Combat.onStateChange = (combat) => this.renderCombat(combat);
 
-    // 7. Setup Floating Text Event
     window.addEventListener('combat-floating-text', (e) => {
       this.spawnFloatingText(e.detail.x, e.detail.y, e.detail.text, e.detail.color);
     });
@@ -85,9 +76,14 @@ class AppController {
 
     this.currentAvatar = await window.DNA.synthesizeAvatar(preset.name, preset.imageUrl, preset.tokenId);
     
-    // Prepare a 2nd reserve avatar for multi-wave siege
-    const reservePreset = window.DNA.presets.find(p => p.id !== presetId) || window.DNA.presets[0];
-    this.reserveAvatars = [await window.DNA.synthesizeAvatar(reservePreset.name, reservePreset.imageUrl, reservePreset.tokenId)];
+    // Setup 2 Squad Members (Sniper & Assassin)
+    const sniperPreset = window.DNA.presets[1];
+    const assassinPreset = window.DNA.presets[3];
+
+    this.reserveAvatars = [
+      await window.DNA.synthesizeAvatar(sniperPreset.name, sniperPreset.imageUrl, sniperPreset.tokenId),
+      await window.DNA.synthesizeAvatar(assassinPreset.name, assassinPreset.imageUrl, assassinPreset.tokenId)
+    ];
 
     this.renderHoloCard(this.currentAvatar);
     if (window.AudioFX) window.AudioFX.playSummon();
@@ -96,11 +92,9 @@ class AppController {
   setupDropzone() {
     const dropzone = document.getElementById('altar-dropzone');
     const fileInput = document.getElementById('altar-file-input');
-
     if (!dropzone || !fileInput) return;
 
     dropzone.addEventListener('click', () => fileInput.click());
-
     fileInput.addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (file) this.processUploadedFile(file);
@@ -110,11 +104,9 @@ class AppController {
       e.preventDefault();
       dropzone.style.borderColor = 'var(--primary-cyan)';
     });
-
     dropzone.addEventListener('dragleave', () => {
       dropzone.style.borderColor = '';
     });
-
     dropzone.addEventListener('drop', (e) => {
       e.preventDefault();
       dropzone.style.borderColor = '';
@@ -153,7 +145,7 @@ class AppController {
       </div>
       <div class="card-body-info">
         <div class="hero-name">${avatar.name}</div>
-        <div class="hero-archetype">${avatar.archetype.icon} ${avatar.archetype.name} · DNA: ${avatar.dnaHex}</div>
+        <div class="hero-archetype">${avatar.archetype.icon} ${avatar.archetype.name} · 先鋒隊長</div>
         <div class="stat-grid-mini">
           <div class="stat-box">
             <div class="val">${avatar.stats.maxHp}</div>
@@ -176,7 +168,7 @@ class AppController {
     `;
   }
 
-  // === Realms & Overlord Lineage ===
+  // === Realms & Carcassonne Topology ===
   renderRealms() {
     const container = document.getElementById('realms-grid-container');
     if (!container) return;
@@ -184,6 +176,7 @@ class AppController {
     container.innerHTML = '';
     window.Realms.realms.forEach(realm => {
       const overlord = realm.currentOverlord;
+      const chunk = realm.carcassonneChunk;
       const card = document.createElement('div');
       card.className = 'glass-panel realm-selection-card';
       card.style.borderTop = `4px solid ${realm.themeColor}`;
@@ -194,36 +187,40 @@ class AppController {
 
       card.innerHTML = `
         <div>
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
             <h3 style="font-family: var(--font-display); font-size: 18px; color: ${realm.themeColor};">${realm.name}</h3>
             <span style="background: rgba(0,0,0,0.5); padding: 4px 10px; border-radius: 20px; font-size: 11px; color: #fbbf24;">
               💰 懸賞: ${overlord.bountyShard} $SHARD
             </span>
           </div>
 
-          <div style="background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 12px; margin-bottom: 16px;">
-            <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">🌪️ 極端環境法則</div>
-            <div style="font-size: 13px; font-weight: 700; color: #fff;">${realm.mutation.icon} ${realm.mutation.name}</div>
-            <div style="font-size: 11px; color: var(--text-muted); line-height: 1.3; margin-top: 2px;">${realm.mutation.summary}</div>
-          </div>
-
-          <!-- Current Overlord Info -->
-          <div style="display: flex; align-items: center; gap: 12px; background: rgba(30,41,59,0.5); border-radius: 10px; padding: 10px; margin-bottom: 16px;">
-            <img src="${overlord.avatarImg}" style="width: 48px; height: 48px; border-radius: 8px; border: 2px solid ${realm.themeColor}; object-fit: cover;"/>
-            <div>
-              <div style="font-size: 11px; color: #fbbf24; font-weight: 800;">第 ${overlord.gen} 代 守關霸主</div>
-              <div style="font-size: 14px; font-weight: 800; color: #fff;">${overlord.name}</div>
-              <div style="font-size: 11px; color: var(--text-muted);">🛡️ 已防守擊退 ${overlord.defenseKills} 位挑戰者</div>
+          <!-- Carcassonne Topology Banner -->
+          <div style="background: rgba(6, 182, 212, 0.1); border: 1px dashed rgba(6, 182, 212, 0.3); border-radius: 8px; padding: 8px; margin-bottom: 12px; font-size: 11px;">
+            <strong style="color: var(--primary-cyan);">🧩 卡卡頌拓撲邊界接孔：</strong>
+            <div style="color: var(--text-muted); margin-top: 2px;">
+              • 北: ${chunk.edges.north.name} | 南: ${chunk.edges.south.name}<br>
+              • 西: ${chunk.edges.west.name} | 東: ${chunk.edges.east.name}
             </div>
           </div>
-          
-          <div style="font-size: 11px; color: #c084fc; font-style: italic; margin-bottom: 16px;">
-            ${overlord.warCry}
+
+          <div style="background: rgba(0,0,0,0.3); border-radius: 8px; padding: 10px; margin-bottom: 12px;">
+            <div style="font-size: 11px; color: var(--text-muted);">🌪️ 極端法則：${realm.mutation.icon} <strong>${realm.mutation.name}</strong></div>
+            <div style="font-size: 11px; color: var(--text-main); margin-top: 2px;">${realm.mutation.summary}</div>
+          </div>
+
+          <!-- Overlord Info -->
+          <div style="display: flex; align-items: center; gap: 10px; background: rgba(30,41,59,0.5); border-radius: 10px; padding: 10px; margin-bottom: 14px;">
+            <img src="${overlord.avatarImg}" style="width: 44px; height: 44px; border-radius: 8px; border: 2px solid ${realm.themeColor}; object-fit: cover;"/>
+            <div>
+              <div style="font-size: 11px; color: #fbbf24; font-weight: 800;">第 ${overlord.gen} 代 守關霸主</div>
+              <div style="font-size: 13px; font-weight: 800; color: #fff;">${overlord.name}</div>
+              <div style="font-size: 10px; color: var(--text-muted);">🛡️ 已防守擊退 ${overlord.defenseKills} 位挑戰者</div>
+            </div>
           </div>
         </div>
 
-        <button class="btn-cyber gold" style="width: 100%;" onclick="window.App.startBattle('${realm.id}')">
-          ⚔️ 發起弒神討伐
+        <button class="btn-cyber gold" style="width: 100%; font-size: 14px;" onclick="window.App.startBattle('${realm.id}')">
+          ⚔️ 派遣 3 人小隊攻城討伐
         </button>
       `;
 
@@ -234,7 +231,7 @@ class AppController {
   // === Start Battle ===
   startBattle(realmId) {
     if (!this.currentAvatar) {
-      alert('請先在召喚台選擇或生成你的 NFT 化身！');
+      alert('請先在召喚台選擇或生成你的隊長 NFT 化身！');
       return;
     }
     const realm = window.Realms.realms.find(r => r.id === realmId) || window.Realms.realms[0];
@@ -244,44 +241,57 @@ class AppController {
     window.Combat.initBattle(realm, this.currentAvatar, [...this.reserveAvatars]);
   }
 
-  startRandomBattle() {
-    const randomRealm = window.Realms.realms[Math.floor(Math.random() * window.Realms.realms.length)];
-    this.startBattle(randomRealm.id);
-  }
-
   // === Render Combat UI ===
   renderCombat(combat) {
-    // 1. Render Realm Banner
-    const bannerTitle = document.getElementById('battle-mutation-title');
-    const bannerDesc = document.getElementById('battle-mutation-desc');
-    const turnBadge = document.getElementById('battle-turn-indicator');
-    if (bannerTitle) bannerTitle.textContent = `${combat.activeMutation.icon} ${combat.activeMutation.name}`;
-    if (bannerDesc) bannerDesc.textContent = combat.activeMutation.summary;
-    if (turnBadge) turnBadge.textContent = combat.isPlayerTurn ? `第 ${combat.turn} 回合 (你的回合)` : `第 ${combat.turn} 回合 (關主行動)`;
+    // 1. Tactical Hint Banner
+    const hintEl = document.getElementById('battle-tactical-hint');
+    if (hintEl) hintEl.textContent = combat.tacticalHint;
 
-    // 2. Render Player Status
-    const p = combat.playerUnit;
-    document.getElementById('player-name').textContent = p.name;
-    document.getElementById('player-hp-val').textContent = `${p.stats.currentHp}/${p.stats.maxHp}`;
-    document.getElementById('player-hp-bar').style.width = `${Math.max(0, (p.stats.currentHp / p.stats.maxHp) * 100)}%`;
-    document.getElementById('player-mana-val').textContent = `${p.stats.mana}/${p.stats.maxMana}`;
-    document.getElementById('player-mana-bar').style.width = `${Math.max(0, (p.stats.mana / p.stats.maxMana) * 100)}%`;
-    document.getElementById('player-ap-badge').textContent = `AP 行動力: ${p.ap}`;
-    document.getElementById('player-avatar-img').src = p.avatar.imageUrl;
+    // 2. Render 3-Hero Squad on Left Sidebar
+    const squadContainer = document.getElementById('player-squad-list');
+    if (squadContainer) {
+      squadContainer.innerHTML = '';
+      combat.playerSquad.forEach(hero => {
+        const card = document.createElement('div');
+        card.className = `squad-member-card ${hero === combat.selectedUnit ? 'active' : ''} ${hero.isDead() ? 'dead' : ''}`;
+        
+        const roleIcon = hero.role === 'warrior' ? '🛡️ 前鋒' : (hero.role === 'sniper' ? '🏹 神射' : '🗡️ 刺客');
+        card.innerHTML = `
+          <img src="${hero.avatar.imageUrl}" class="squad-avatar" alt="${hero.name}"/>
+          <div class="squad-info">
+            <div class="squad-name">${hero.name}</div>
+            <div style="font-size: 10px; color: var(--text-muted);">${roleIcon} · HP: ${hero.stats.currentHp}/${hero.stats.maxHp}</div>
+            <div class="squad-ap-tag">AP 行動力: ${hero.ap}/${hero.maxAp} | Mana: ${hero.stats.mana}</div>
+          </div>
+        `;
 
-    // 3. Render Boss Status
-    const b = combat.bossUnit;
-    document.getElementById('boss-name').textContent = `${b.name} (關主)`;
-    document.getElementById('boss-hp-val').textContent = `${b.stats.currentHp}/${b.stats.maxHp}`;
-    document.getElementById('boss-hp-bar').style.width = `${Math.max(0, (b.stats.currentHp / b.stats.maxHp) * 100)}%`;
-    document.getElementById('boss-mana-val').textContent = `${b.stats.mana}/${b.stats.maxMana}`;
-    document.getElementById('boss-mana-bar').style.width = `${Math.max(0, (b.stats.mana / b.stats.maxMana) * 100)}%`;
-    document.getElementById('boss-avatar-img').src = b.avatar.imageUrl;
+        card.addEventListener('click', () => {
+          if (!hero.isDead() && combat.isPlayerTurn && !combat.isGameOver) {
+            combat.selectHero(hero);
+          }
+        });
 
-    // 4. Render 6x6 Board Grid
+        squadContainer.appendChild(card);
+      });
+    }
+
+    // 3. Render Overlord Boss Card on Right Sidebar
+    const boss = combat.enemySquad.find(e => e.role === 'boss') || combat.enemySquad[0];
+    if (boss) {
+      document.getElementById('boss-name').textContent = `${boss.name} (關主)`;
+      document.getElementById('boss-hp-val').textContent = `${boss.stats.currentHp}/${boss.stats.maxHp}`;
+      document.getElementById('boss-hp-bar').style.width = `${Math.max(0, (boss.stats.currentHp / boss.stats.maxHp) * 100)}%`;
+      document.getElementById('boss-mana-val').textContent = `${boss.stats.mana}/${boss.stats.maxMana}`;
+      document.getElementById('boss-mana-bar').style.width = `${Math.max(0, (boss.stats.mana / boss.stats.maxMana) * 100)}%`;
+      document.getElementById('boss-avatar-img').src = boss.avatar.imageUrl;
+    }
+
+    // 4. Render 7x7 Grid with Carcassonne Frame
     const board = document.getElementById('combat-grid-board');
     if (board) {
       board.innerHTML = '';
+      const selected = combat.selectedUnit;
+
       for (let y = 0; y < combat.gridSize; y++) {
         for (let x = 0; x < combat.gridSize; x++) {
           const tile = document.createElement('div');
@@ -289,37 +299,61 @@ class AppController {
           tile.setAttribute('data-x', x);
           tile.setAttribute('data-y', y);
 
-          // Check if unit is here
-          if (p.x === x && p.y === y && !p.isDead()) {
-            tile.innerHTML = `<div class="unit-token player"><img src="${p.avatar.imageUrl}"/></div>`;
-          } else if (b.x === x && b.y === y && !b.isDead()) {
-            tile.innerHTML = `<div class="unit-token boss"><img src="${b.avatar.imageUrl}"/></div>`;
+          // Render Unit
+          const unit = combat.getUnitAt(x, y);
+          if (unit) {
+            const isSel = (unit === selected);
+            tile.innerHTML = `
+              <div class="unit-token ${unit.isPlayer ? 'player' : 'boss'} ${isSel ? 'selected' : ''}">
+                <img src="${unit.avatar.imageUrl}"/>
+              </div>
+            `;
           }
 
-          // Check Hazards
+          // Render Obstacle
+          const obs = combat.getObstacleAt(x, y);
+          if (obs && !unit) {
+            tile.classList.add('obstacle-tile');
+            tile.innerHTML = `<span style="font-size:24px;">${obs.icon}</span>`;
+            tile.title = `${obs.name} (可攻擊破壞)`;
+          }
+
+          // Render Siege Weapon
+          const weapon = combat.getSiegeWeaponAt(x, y);
+          if (weapon) {
+            tile.classList.add('weapon-tile');
+            if (!unit && !obs) {
+              tile.innerHTML = `<span class="gizmo-icon">${weapon.icon}</span>`;
+            }
+            tile.title = `${weapon.name}: ${weapon.desc}`;
+          }
+
+          // Render Hazards
           const hazard = combat.hazards.find(h => h.x === x && h.y === y);
-          if (hazard) {
-            tile.classList.add('hazard');
-            if (!tile.innerHTML) tile.textContent = hazard.icon;
+          if (hazard && !unit && !obs) {
+            tile.innerHTML = `<span>${hazard.icon}</span>`;
           }
 
-          // Check Player's own traps
+          // Render Player Traps
           const myTrap = combat.traps.find(t => t.x === x && t.y === y && t.owner.isPlayer);
-          if (myTrap) {
-            tile.classList.add('my-trap');
-            if (!tile.innerHTML) tile.textContent = '🪤';
+          if (myTrap && !unit && !obs) {
+            tile.innerHTML = `<span>🪤</span>`;
+            tile.style.boxShadow = 'inset 0 0 10px #a855f7';
           }
 
-          // Move / Attack Highlights
-          if (combat.isPlayerTurn && !combat.isGameOver) {
-            const distToPlayer = combat.getDistance(p.x, p.y, x, y);
+          // Highlights for Walkable & Attackable
+          if (combat.isPlayerTurn && !combat.isGameOver && selected && selected.ap > 0) {
+            const dist = combat.getDistance(selected.x, selected.y, x, y);
+
             if (combat.selectedCard) {
-              // Card targeting
               tile.classList.add('targetable');
-            } else if (distToPlayer === 1) {
-              if (combat.isTileEmpty(x, y) && p.ap >= 1) {
+            } else if (dist === 1) {
+              if (combat.isTileWalkable(x, y)) {
                 tile.classList.add('reachable');
-              } else if (b.x === x && b.y === y && p.ap >= 1) {
+              } else if (unit && !unit.isPlayer) {
+                tile.classList.add('targetable');
+              } else if (obs && obs.hp < 999) {
+                // Breakable crate
                 tile.classList.add('targetable');
               }
             }
@@ -331,7 +365,10 @@ class AppController {
       }
     }
 
-    // 5. Render Hand Cards
+    // 5. Render Siege Weapon Operation Button if Hero is standing on one
+    this.renderSiegeControl(combat);
+
+    // 6. Render Hand Cards
     const handContainer = document.getElementById('combat-hand-cards');
     if (handContainer) {
       handContainer.innerHTML = '';
@@ -358,7 +395,7 @@ class AppController {
       });
     }
 
-    // 6. Render Combat Logs
+    // 7. Render Logs
     const logContainer = document.getElementById('combat-log-list');
     if (logContainer) {
       logContainer.innerHTML = '';
@@ -371,41 +408,72 @@ class AppController {
       logContainer.scrollTop = logContainer.scrollHeight;
     }
 
-    // 7. Check Game Over Coronation Modal
+    // 8. Check Game Over
     if (combat.isGameOver) {
-      setTimeout(() => {
-        if (combat.bossUnit.isDead()) {
-          this.showCoronationModal(combat.currentRealm);
-        }
-      }, 800);
+      const livingEnemies = combat.enemySquad.filter(e => !e.isDead());
+      if (livingEnemies.length === 0) {
+        setTimeout(() => this.showCoronationModal(combat.currentRealm), 700);
+      }
     }
   }
 
-  // === Player Interaction on Grid ===
+  renderSiegeControl(combat) {
+    const controlPanel = document.getElementById('siege-action-bar');
+    if (!controlPanel) return;
+
+    const hero = combat.selectedUnit;
+    if (!hero || hero.isDead()) {
+      controlPanel.innerHTML = '';
+      return;
+    }
+
+    const weapon = combat.getSiegeWeaponAt(hero.x, hero.y);
+    if (weapon) {
+      controlPanel.innerHTML = `
+        <div style="background: rgba(245,158,11,0.2); border: 1.5px solid #fbbf24; border-radius: 10px; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px;">
+          <div>
+            <strong style="color: #fbbf24; font-size: 14px;">🎯 已就位：【${weapon.name}】</strong>
+            <div style="font-size: 11px; color: var(--text-muted);">${weapon.desc}</div>
+          </div>
+          <button class="btn-cyber gold" style="padding: 8px 18px; font-size: 13px;" onclick="window.Combat.operateSiegeWeapon(window.Combat.selectedUnit, window.Combat.getSiegeWeaponAt(window.Combat.selectedUnit.x, window.Combat.selectedUnit.y))">
+            🚀 啟動操作 (消耗 1 AP)
+          </button>
+        </div>
+      `;
+    } else {
+      controlPanel.innerHTML = '';
+    }
+  }
+
+  // === Player Click Actions ===
   handleTileClick(x, y) {
     const combat = window.Combat;
     if (!combat.isPlayerTurn || combat.isGameOver) return;
 
-    const p = combat.playerUnit;
-    const b = combat.bossUnit;
+    const hero = combat.selectedUnit;
+    if (!hero || hero.isDead()) return;
 
-    // 1. If a Card is selected -> Execute Card
+    // 1. If clicked on a player squad member -> Switch Active Hero
+    const clickedHero = combat.playerSquad.find(u => u.x === x && u.y === y && !u.isDead());
+    if (clickedHero) {
+      combat.selectHero(clickedHero);
+      return;
+    }
+
+    // 2. If a Card is selected -> Execute Card Target
     if (combat.selectedCard) {
       const card = combat.selectedCard;
-      if (p.stats.mana < card.cost) {
-        combat.log(`⚠️ 魔力不足！需要 ${card.cost} Mana，當前只有 ${p.stats.mana}！`, 'danger');
+      if (hero.stats.mana < card.cost) {
+        combat.log(`⚠️ 魔力不足！需要 ${card.cost} Mana，當前只有 ${hero.stats.mana}！`, 'danger');
         combat.selectedCard = null;
         this.renderCombat(combat);
         return;
       }
 
       const targetUnit = combat.getUnitAt(x, y);
-      const targetTile = { x, y };
+      hero.stats.mana -= card.cost;
+      card.execute(combat, hero, targetUnit, { x, y });
 
-      p.stats.mana -= card.cost;
-      card.execute(combat, p, targetUnit, targetTile);
-
-      // Remove card from hand
       const cardIdx = combat.playerHand.indexOf(card);
       if (cardIdx !== -1) combat.playerHand.splice(cardIdx, 1);
 
@@ -414,17 +482,22 @@ class AppController {
       return;
     }
 
-    // 2. Normal Action: Move or Melee Attack
-    const dist = combat.getDistance(p.x, p.y, x, y);
-    if (dist === 1 && p.ap >= 1) {
-      if (b.x === x && b.y === y) {
-        // Melee Attack Boss
-        combat.executeNormalAttack(p, b);
-        p.ap -= 1;
-      } else if (combat.isTileEmpty(x, y)) {
-        // Move to Empty Tile
-        combat.moveUnit(p, x, y);
-        p.ap -= 1;
+    // 3. Normal Actions: Move or Attack
+    const dist = combat.getDistance(hero.x, hero.y, x, y);
+    if (dist === 1 && hero.ap >= 1) {
+      const targetUnit = combat.getUnitAt(x, y);
+      const targetObs = combat.getObstacleAt(x, y);
+
+      if (targetUnit && !targetUnit.isPlayer) {
+        // Attack Enemy & Knockback
+        combat.executeNormalAttack(hero, targetUnit);
+      } else if (targetObs && targetObs.hp < 999) {
+        // Break wooden crate
+        combat.attackObstacle(hero, targetObs);
+      } else if (combat.isTileWalkable(x, y)) {
+        // Move
+        combat.moveUnit(hero, x, y);
+        hero.ap -= 1;
       }
       this.renderCombat(combat);
     }
@@ -436,10 +509,11 @@ class AppController {
 
     if (combat.selectedCard === card) {
       combat.selectedCard = null;
+      combat.setTacticalHint(`👉 已取消卡牌選擇。請選取格子移動或攻擊！`);
     } else {
       combat.selectedCard = card;
       if (window.AudioFX) window.AudioFX.playClick();
-      combat.log(`👉 選擇了【${card.name}】！請點選目標格子或目標施放。`, 'system');
+      combat.setTacticalHint(`🔮 已選擇【${card.name}】！請點選目標敵方或格子施放！`);
     }
     this.renderCombat(combat);
   }
@@ -460,7 +534,7 @@ class AppController {
 
     const msg = document.createElement('div');
     msg.className = 'floating-msg';
-    msg.style.left = `${rect.left - boardRect.left + 10}px`;
+    msg.style.left = `${rect.left - boardRect.left + 8}px`;
     msg.style.top = `${rect.top - boardRect.top}px`;
     msg.style.color = color || '#fff';
     msg.textContent = text;
@@ -469,14 +543,13 @@ class AppController {
     setTimeout(() => msg.remove(), 1200);
   }
 
-  // === Coronation & Rewards ===
   showCoronationModal(realm) {
     const modal = document.getElementById('coronation-modal');
     if (!modal) return;
 
-    const bountyWon = realm.currentOverlord.bountyShard || 1000;
+    const bountyWon = realm.currentOverlord.bountyShard || 1500;
     this.userVault.shard += bountyWon;
-    this.userVault.usdc += 5;
+    this.userVault.usdc += 10;
     this.updateVaultUI();
 
     document.getElementById('coronation-realm-name').textContent = realm.name;

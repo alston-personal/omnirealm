@@ -1,21 +1,25 @@
-// 6x6 Tactical Combat Engine with Grid, Traps, Mutations & Multi-Wave Siege
+// 7x7 Squad Tactical Combat Engine with Siege Weapons, Obstacles & Combos
 
 class CombatUnit {
-  constructor(avatar, isPlayer = true, x = 0, y = 0) {
+  constructor(avatar, isPlayer = true, x = 0, y = 0, role = 'warrior') {
+    this.id = 'unit_' + Math.random().toString(36).substring(2, 7);
     this.avatar = avatar;
     this.name = avatar.name;
     this.isPlayer = isPlayer;
+    this.role = role; // warrior, sniper, assassin, boss, minion
     this.x = x;
     this.y = y;
     this.stats = { ...avatar.stats };
     this.ap = 2; // Action points per turn
+    this.maxAp = 2;
     this.relics = [];
     this.statuses = {};
     this.knockbackMod = 1;
     this.lifestealMod = 1;
     this.waterDamageMod = 1;
     this.thunderFireMod = 1;
-    this.edgeFallDamage = 200;
+    this.wallSmashDamage = 200;
+    this.edgeFallDamage = 250;
   }
 
   isDead() {
@@ -24,16 +28,14 @@ class CombatUnit {
 
   calcDamage(basePower, activeMutation, isSpell = false) {
     let power = basePower * (this.stats.atk / 100);
-    // Mutation Modifiers
     if (activeMutation && activeMutation.id === 'tidal_stifling') {
       if (this.avatar.element.id === 'water') power *= this.waterDamageMod;
       if (this.avatar.element.id === 'thunder' || this.avatar.element.id === 'fire') power *= this.thunderFireMod;
     }
-    // Critical Hit Check
     let isCrit = false;
     const roll = Math.random() * 100;
     if (roll < this.stats.critRate) {
-      power *= 1.5;
+      power *= 1.6;
       isCrit = true;
     }
     return { amount: Math.floor(power), isCrit };
@@ -42,105 +44,105 @@ class CombatUnit {
 
 class CombatEngine {
   constructor() {
-    this.gridSize = 6;
-    this.grid = []; // 6x6 array
-    this.traps = []; // List of placed traps
-    this.hazards = []; // List of terrain hazards
-    this.playerUnit = null;
-    this.bossUnit = null;
+    this.gridSize = 7; // 7x7 Tactical Battlefield
+    this.grid = [];
+    this.obstacles = []; // Rock walls, wooden crates
+    this.siegeWeapons = []; // Aether cannon, Ballista, Warp gate
+    this.traps = [];
+    this.hazards = [];
+    this.playerSquad = []; // 3-Hero Squad
+    this.enemySquad = []; // Boss + 2 Minions
+    this.selectedUnit = null; // Current commanded hero
+    this.selectedCard = null;
     this.currentRealm = null;
     this.activeMutation = null;
     this.turn = 1;
     this.isPlayerTurn = true;
-    this.selectedCard = null;
-    this.playerHand = [];
     this.isGameOver = false;
-    this.onStateChange = null;
+    this.playerHand = [];
     this.logMessages = [];
-    this.wave = 1;
-    this.maxWaves = 2;
-    this.reserveAvatars = [];
+    this.onStateChange = null;
+    this.tacticalHint = '👉 請點選我方英雄進行移動或戰術攻擊！';
   }
 
-  // Initialize a new battle
-  initBattle(realm, playerAvatar, reserveAvatars = []) {
+  initBattle(realm, mainAvatar, squadAvatars = []) {
     this.currentRealm = realm;
     this.activeMutation = realm.mutation;
     this.isGameOver = false;
     this.turn = 1;
     this.isPlayerTurn = true;
     this.traps = [];
-    this.hazards = [];
     this.logMessages = [];
-    this.wave = 1;
-    this.reserveAvatars = reserveAvatars;
+    this.selectedCard = null;
 
-    // Create 6x6 Grid
+    // 1. Setup 7x7 Grid with Map Layout
     this.grid = Array(this.gridSize).fill(null).map(() => Array(this.gridSize).fill(null));
+    this.obstacles = JSON.parse(JSON.stringify(realm.mapLayout.obstacles || []));
+    this.siegeWeapons = JSON.parse(JSON.stringify(realm.mapLayout.siegeWeapons || []));
+    this.hazards = JSON.parse(JSON.stringify(realm.mapLayout.hazards || []));
 
-    // Create Units
-    this.playerUnit = new CombatUnit(playerAvatar, true, 1, 4);
-    
-    // Boss Setup with Overlord Buff
+    // 2. Setup 3-Hero Player Squad
+    const hero1 = new CombatUnit(mainAvatar, true, 2, 6, 'warrior'); // Center Vanguard
+    const sub1 = squadAvatars[0] || window.DNA.synthesizeAvatarSync('赤目武士 #1337', window.DNA.presets[1].imageUrl, '#1337');
+    const sub2 = squadAvatars[1] || window.DNA.synthesizeAvatarSync('石虎塔羅 #0021', window.DNA.presets[2].imageUrl, '#0021');
+
+    const hero2 = new CombatUnit(sub1, true, 1, 6, 'sniper'); // Left Sniper
+    const hero3 = new CombatUnit(sub2, true, 4, 6, 'assassin'); // Right Assassin
+    hero3.stats.speed = 3; // Assassin has higher move speed
+
+    this.playerSquad = [hero1, hero2, hero3];
+    this.selectedUnit = hero1; // Default select Vanguard
+
+    // 3. Setup Enemy Squad (Overlord Boss + 1 Shield Guard)
     const bossAvatar = {
       name: realm.currentOverlord.name,
       tokenId: realm.currentOverlord.tokenId,
       imageUrl: realm.currentOverlord.avatarImg,
       element: realm.currentOverlord.element,
       stats: {
-        maxHp: 1800,
-        currentHp: 1800,
-        atk: 170,
-        def: 40,
+        maxHp: 2200,
+        currentHp: 2200,
+        atk: 180,
+        def: 50,
         critRate: 20,
         mana: 4,
         maxMana: 12,
         speed: 2
       }
     };
-    this.bossUnit = new CombatUnit(bossAvatar, false, 4, 1);
+    const boss = new CombatUnit(bossAvatar, false, 3, 0, 'boss');
 
-    // Apply Active Mutation to both units
+    const guardAvatar = {
+      name: '要塞禁衛軍',
+      tokenId: '#GUARD',
+      imageUrl: window.DNA ? window.DNA.createSVGAzuki('#475569', '#1e293b', 'Shield') : '',
+      element: { name: '大地', color: '#10b981', icon: '🌿' },
+      stats: { maxHp: 800, currentHp: 800, atk: 110, def: 60, critRate: 10, mana: 2, maxMana: 6, speed: 2 }
+    };
+    const guard = new CombatUnit(guardAvatar, false, 3, 1, 'minion');
+
+    this.enemySquad = [boss, guard];
+
+    // Apply Active Mutation to all units
     if (this.activeMutation && this.activeMutation.apply) {
-      this.activeMutation.apply(this.playerUnit);
-      this.activeMutation.apply(this.bossUnit);
+      this.playerSquad.forEach(u => this.activeMutation.apply(u));
+      this.enemySquad.forEach(u => this.activeMutation.apply(u));
     }
 
-    // Place Random Hazards on Grid
-    this.setupRealmHazards(realm);
-
-    // Initial Cards
+    // Initial Hand Cards
     this.playerHand = window.CardDB.getStarterDeck().slice(0, 5);
 
-    // Boss pre-places 1 secret trap in high tier
-    this.deployTrap(3, 2, this.bossUnit, {
-      name: '關主秘置陷阱',
-      owner: this.bossUnit,
-      onTrigger: (victim) => {
-        this.log(`⚠️ 觸發了關主預設的【引力暗雷】！`, 'danger');
-        this.knockbackUnit(victim, 3, 2, 2);
-        this.dealDamage(this.bossUnit, victim, 200, '關主暗雷');
-      }
-    });
-
-    this.log(`⚔️ 戰鬥開始！進入【${realm.name}】！`, 'system');
+    this.setTacticalHint(`👉 【第 1 回合開始】已選中【${this.selectedUnit.name}】！點擊綠色高亮格移動、紅色格攻擊！`);
+    this.log(`⚔️ 3人小隊進入【${realm.name}】！目標：突破石壁障礙，奪取攻城重砲，圍剿守關霸主！`, 'system');
     this.log(`🌪️ 當前極端環境法則：【${this.activeMutation.name}】`, 'mutation');
-    this.log(`${this.activeMutation.summary}`, 'mutation_desc');
 
     if (window.AudioFX) window.AudioFX.playSummon();
     this.notify();
   }
 
-  setupRealmHazards(realm) {
-    if (realm.id === 'realm_lava') {
-      this.hazards.push({ x: 2, y: 2, type: 'lava_pit', name: '沸騰熔岩', icon: '🌋', dmg: 100 });
-      this.hazards.push({ x: 3, y: 3, type: 'lava_pit', name: '沸騰熔岩', icon: '🌋', dmg: 100 });
-    } else if (realm.id === 'realm_zerog') {
-      this.hazards.push({ x: 2, y: 3, type: 'void_rift', name: '重力漩渦', icon: '🌀', dmg: 120 });
-      this.hazards.push({ x: 3, y: 2, type: 'void_rift', name: '重力漩渦', icon: '🌀', dmg: 120 });
-    } else if (realm.id === 'realm_mana') {
-      this.hazards.push({ x: 2, y: 3, type: 'mana_spring', name: '魔力泉源', icon: '💎', buffMana: 2 });
-    }
+  setTacticalHint(text) {
+    this.tacticalHint = text;
+    this.notify();
   }
 
   notify() {
@@ -149,7 +151,7 @@ class CombatEngine {
 
   log(msg, type = 'info') {
     this.logMessages.push({ text: msg, type, time: new Date().toLocaleTimeString() });
-    if (this.logMessages.length > 25) this.logMessages.shift();
+    if (this.logMessages.length > 30) this.logMessages.shift();
     this.notify();
   }
 
@@ -161,27 +163,46 @@ class CombatEngine {
     return x >= 0 && x < this.gridSize && y >= 0 && y < this.gridSize;
   }
 
-  isTileEmpty(x, y) {
-    if (!this.isTileValid(x, y)) return false;
-    if (this.playerUnit.x === x && this.playerUnit.y === y && !this.playerUnit.isDead()) return false;
-    if (this.bossUnit.x === x && this.bossUnit.y === y && !this.bossUnit.isDead()) return false;
-    return true;
+  getObstacleAt(x, y) {
+    return this.obstacles.find(o => o.x === x && o.y === y && o.hp > 0);
+  }
+
+  getSiegeWeaponAt(x, y) {
+    return this.siegeWeapons.find(w => w.x === x && w.y === y);
   }
 
   getUnitAt(x, y) {
-    if (this.playerUnit.x === x && this.playerUnit.y === y && !this.playerUnit.isDead()) return this.playerUnit;
-    if (this.bossUnit.x === x && this.bossUnit.y === y && !this.bossUnit.isDead()) return this.bossUnit;
+    const pUnit = this.playerSquad.find(u => u.x === x && u.y === y && !u.isDead());
+    if (pUnit) return pUnit;
+    const eUnit = this.enemySquad.find(u => u.x === x && u.y === y && !u.isDead());
+    if (eUnit) return eUnit;
     return null;
+  }
+
+  isTileWalkable(x, y) {
+    if (!this.isTileValid(x, y)) return false;
+    if (this.getObstacleAt(x, y)) return false; // Blocked by rock/crate
+    if (this.getUnitAt(x, y)) return false; // Blocked by unit
+    return true;
   }
 
   getDistance(x1, y1, x2, y2) {
     return Math.max(Math.abs(x1 - x2), Math.abs(y1 - y2));
   }
 
-  // Unit Movement
+  // === Unit Commands ===
+  selectHero(unit) {
+    if (unit.isDead() || !unit.isPlayer) return;
+    this.selectedUnit = unit;
+    this.selectedCard = null;
+    if (window.AudioFX) window.AudioFX.playClick();
+    this.setTacticalHint(`👉 已選中【${unit.name}】(AP: ${unit.ap})！點擊綠色格移動、紅色格攻擊、金色格操作重砲！`);
+    this.notify();
+  }
+
+  // Move unit
   moveUnit(unit, targetX, targetY) {
-    if (!this.isTileValid(targetX, targetY) || !this.isTileEmpty(targetX, targetY)) return false;
-    
+    if (!this.isTileWalkable(targetX, targetY)) return false;
     unit.x = targetX;
     unit.y = targetY;
     if (window.AudioFX) window.AudioFX.playClick();
@@ -190,48 +211,112 @@ class CombatEngine {
     return true;
   }
 
-  // Teleport
-  teleportUnit(unit, targetX, targetY) {
-    if (!this.isTileValid(targetX, targetY) || !this.isTileEmpty(targetX, targetY)) return false;
-    unit.x = targetX;
-    unit.y = targetY;
-    if (window.AudioFX) window.AudioFX.playSpell();
-    this.checkTileTriggers(unit);
-    this.notify();
-    return true;
-  }
-
-  // Knockback mechanics (Essential for Zero-G Abyss)
+  // Knockback mechanics with Wall Collision & Trap triggers
   knockbackUnit(target, fromX, fromY, distance) {
     const dirX = Math.sign(target.x - fromX);
     const dirY = Math.sign(target.y - fromY);
     let totalDist = distance * target.knockbackMod;
 
-    let destX = target.x + dirX * totalDist;
-    let destY = target.y + dirY * totalDist;
+    let destX = target.x;
+    let destY = target.y;
 
-    // Check if pushed off grid
-    if (!this.isTileValid(destX, destY)) {
-      this.log(`💥 ${target.name} 被擊退跌出邊緣！承受 ${target.edgeFallDamage} 點墜落重傷！`, 'danger');
-      this.dealDamage(null, target, target.edgeFallDamage, '邊緣墜落');
-      destX = Math.max(0, Math.min(this.gridSize - 1, destX));
-      destY = Math.max(0, Math.min(this.gridSize - 1, destY));
+    for (let step = 1; step <= totalDist; step++) {
+      const nextX = target.x + dirX * step;
+      const nextY = target.y + dirY * step;
+
+      // 1. Check if hit obstacle wall
+      const wall = this.getObstacleAt(nextX, nextY);
+      if (wall) {
+        this.log(`💥 ${target.name} 被擊退猛烈撞擊【${wall.name}】！觸發破甲真實傷害 ${target.wallSmashDamage} 點！`, 'danger');
+        this.dealDamage(null, target, target.wallSmashDamage, '撞牆破甲');
+        break;
+      }
+
+      // 2. Check if pushed off edge
+      if (!this.isTileValid(nextX, nextY)) {
+        this.log(`🌌 ${target.name} 被擊退跌出戰場邊緣！承受墜落重傷 ${target.edgeFallDamage} 點！`, 'danger');
+        this.dealDamage(null, target, target.edgeFallDamage, '邊緣墜落');
+        break;
+      }
+
+      destX = nextX;
+      destY = nextY;
     }
 
-    target.x = destX;
-    target.y = destY;
+    target.x = Math.max(0, Math.min(this.gridSize - 1, destX));
+    target.y = Math.max(0, Math.min(this.gridSize - 1, destY));
     this.checkTileTriggers(target);
     this.notify();
   }
 
-  // Check Traps & Hazards on tile
+  // Operate Siege Weapon
+  operateSiegeWeapon(unit, weapon) {
+    if (unit.ap < weapon.apCost) {
+      this.log(`⚠️ 行動力不足！操作【${weapon.name}】需要 ${weapon.apCost} AP！`, 'danger');
+      return;
+    }
+
+    unit.ap -= weapon.apCost;
+    if (window.AudioFX) window.AudioFX.playTrapTrigger();
+
+    if (weapon.type === 'aether_cannon') {
+      this.log(`💣 【以太魔導重砲發射】！${unit.name} 扣動扳機，雷霆重砲貫穿正前方全屏直線！`, 'victory');
+      // Fire across entire straight column
+      for (let ty = 0; ty < this.gridSize; ty++) {
+        const obs = this.getObstacleAt(weapon.x, ty);
+        if (obs) {
+          obs.hp = 0;
+          this.log(`💥 重砲轟碎了座標 (${weapon.x+1}, ${ty+1}) 的【${obs.name}】！`, 'buff');
+        }
+        const hitUnit = this.getUnitAt(weapon.x, ty);
+        if (hitUnit && hitUnit !== unit) {
+          this.dealDamage(unit, hitUnit, 500, '以太神砲貫穿');
+        }
+      }
+      this.showFloatingText(weapon.x, weapon.y, `🚀 重砲全屏轟擊！`, '#fbbf24');
+    } else if (weapon.type === 'siege_ballista') {
+      // Snipe enemy Boss or guard
+      const target = this.enemySquad.find(e => !e.isDead());
+      if (target) {
+        this.log(`🏹 【守城巨弩狙擊】！${unit.name} 遠程射穿 ${target.name}！造成 350 傷害並【定身 1 回合】！`, 'buff');
+        this.dealDamage(unit, target, 350, '巨弩狙殺');
+        this.applyStatus(target, 'stunned', 1);
+      }
+    } else if (weapon.type === 'warp_gate') {
+      this.log(`🌀 ${unit.name} 踏入【傳送符文陣】，瞬間躍遷至 (${weapon.targetX+1}, ${weapon.targetY+1})！`, 'buff');
+      unit.x = weapon.targetX;
+      unit.y = weapon.targetY;
+    }
+
+    this.notify();
+  }
+
+  // Attack Obstacle (e.g. Break wooden crate)
+  attackObstacle(unit, obstacle) {
+    if (unit.ap < 1) return;
+    unit.ap -= 1;
+    obstacle.hp -= 100;
+    if (window.AudioFX) window.AudioFX.playAttack();
+
+    if (obstacle.hp <= 0) {
+      this.log(`📦 ${unit.name} 打碎了【${obstacle.name}】！`, 'buff');
+      if (obstacle.drops === 'heal_potion') {
+        this.healUnit(unit, 250);
+        this.log(`✨ 拾得【大生命藥劑】，回復 250 HP！`, 'buff');
+      } else if (obstacle.drops === 'mana_crystal') {
+        unit.stats.mana = Math.min(unit.stats.maxMana, unit.stats.mana + 3);
+        this.log(`💎 拾得【以太魔晶】，充能 +3 Mana！`, 'buff');
+      }
+    }
+    this.notify();
+  }
+
   checkTileTriggers(unit) {
     // 1. Traps
     const trapIndex = this.traps.findIndex(t => t.x === unit.x && t.y === unit.y);
     if (trapIndex !== -1) {
       const trap = this.traps[trapIndex];
-      // Only trigger if stepped on by enemy of trap owner
-      if (trap.owner !== unit) {
+      if (trap.owner.isPlayer !== unit.isPlayer) {
         if (window.AudioFX) window.AudioFX.playTrapTrigger();
         trap.data.onTrigger(unit);
         this.traps.splice(trapIndex, 1);
@@ -241,39 +326,17 @@ class CombatEngine {
     // 2. Hazards
     const hazard = this.hazards.find(h => h.x === unit.x && h.y === unit.y);
     if (hazard) {
-      if (hazard.dmg) {
-        this.log(`⚠️ ${unit.name} 踩入【${hazard.name}】，受到 ${hazard.dmg} 點環境灼傷！`, 'danger');
-        this.dealDamage(null, unit, hazard.dmg, hazard.name);
-      } else if (hazard.buffMana) {
-        unit.stats.mana = Math.min(unit.stats.maxMana, unit.stats.mana + hazard.buffMana);
-        this.log(`✨ ${unit.name} 踏入【${hazard.name}】，立即充能 +${hazard.buffMana} Mana！`, 'buff');
-      }
+      this.log(`⚠️ ${unit.name} 踩入【${hazard.name}】，承受 ${hazard.dmg} 點環境灼傷！`, 'danger');
+      this.dealDamage(null, unit, hazard.dmg, hazard.name);
     }
   }
 
-  // Damage Processing
   dealDamage(source, target, rawDmg, dmgType = '攻擊') {
     let amount = typeof rawDmg === 'object' ? rawDmg.amount : rawDmg;
     const isCrit = typeof rawDmg === 'object' ? rawDmg.isCrit : false;
+    const actualDmg = Math.max(30, Math.floor(amount - (target.stats.def || 0) * 0.3));
 
-    // Defense reduction
-    const actualDmg = Math.max(20, Math.floor(amount - (target.stats.def || 0) * 0.4));
-    
-    // Shield absorption
-    if (target.stats.shield && target.stats.shield > 0) {
-      if (target.stats.shield >= actualDmg) {
-        target.stats.shield -= actualDmg;
-        this.showFloatingText(target.x, target.y, `🛡️ 護盾吸收 ${actualDmg}`, '#38bdf8');
-        this.notify();
-        return;
-      } else {
-        const remaining = actualDmg - target.stats.shield;
-        target.stats.shield = 0;
-        target.stats.currentHp = Math.max(0, target.stats.currentHp - remaining);
-      }
-    } else {
-      target.stats.currentHp = Math.max(0, target.stats.currentHp - actualDmg);
-    }
+    target.stats.currentHp = Math.max(0, target.stats.currentHp - actualDmg);
 
     if (window.AudioFX) {
       isCrit ? window.AudioFX.playSpell() : window.AudioFX.playHit();
@@ -283,65 +346,43 @@ class CombatEngine {
     this.showFloatingText(target.x, target.y, `-${actualDmg} ${critIcon}`, isCrit ? '#f59e0b' : '#ef4444');
     this.log(`${source ? source.name : '環境'} 對 ${target.name} 造成了 ${actualDmg} 點 [${dmgType}] ${critIcon}傷害！`);
 
-    // Lifesteal processing
+    // Lifesteal
     if (source && source.relics && source.relics.includes('bloodthirster')) {
-      const heal = Math.floor(actualDmg * 0.4);
-      this.healUnit(source, heal);
+      this.healUnit(source, Math.floor(actualDmg * 0.4));
     }
 
-    // Death check
     if (target.isDead()) {
       this.handleUnitDeath(target);
     }
-
     this.notify();
   }
 
   healUnit(unit, amount) {
     unit.stats.currentHp = Math.min(unit.stats.maxHp, unit.stats.currentHp + amount);
     this.showFloatingText(unit.x, unit.y, `+${amount} HP 💚`, '#10b981');
-    this.log(`${unit.name} 回復了 ${amount} 點生命值！`, 'buff');
     this.notify();
   }
 
-  // Normal Attack
   executeNormalAttack(attacker, defender) {
     if (attacker.ap <= 0) return;
-    const rawDmg = attacker.calcDamage(140, this.activeMutation);
+    attacker.ap -= 1;
+    const rawDmg = attacker.calcDamage(150, this.activeMutation);
     if (window.AudioFX) window.AudioFX.playAttack();
-    this.dealDamage(attacker, defender, rawDmg, '普通物理攻擊');
+    this.dealDamage(attacker, defender, rawDmg, '普通打擊');
+    
+    // Normal attack pushes target by 1 tile!
+    this.knockbackUnit(defender, attacker.x, attacker.y, 1);
   }
 
-  // Deploy Trap
   deployTrap(x, y, owner, trapData) {
     if (!this.isTileValid(x, y)) return false;
     this.traps.push({ x, y, owner, data: trapData });
     if (owner.isPlayer) {
-      this.log(`🪤 你已在座標 (${x+1}, ${y+1}) 秘密覆蓋了【${trapData.name}】！`, 'buff');
+      this.log(`🪤 在 (${x+1}, ${y+1}) 秘密埋設了【${trapData.name}】！將敵人踢進去可引爆連招！`, 'buff');
     }
     if (window.AudioFX) window.AudioFX.playSpell();
     this.notify();
     return true;
-  }
-
-  // Area of Effect Spell
-  castAOE(centerX, centerY, radius, callback) {
-    for (let dx = -radius; dx <= radius; dx++) {
-      for (let dy = -radius; dy <= radius; dy++) {
-        const tx = centerX + dx;
-        const ty = centerY + dy;
-        if (this.isTileValid(tx, ty)) {
-          const unit = this.getUnitAt(tx, ty);
-          if (unit) callback(unit);
-        }
-      }
-    }
-    if (window.AudioFX) window.AudioFX.playSpell();
-  }
-
-  createHazard(x, y, type, duration) {
-    this.hazards.push({ x, y, type, name: '隕石坑焦土', icon: '🔥', dmg: 80 });
-    this.notify();
   }
 
   applyStatus(unit, statusName, duration) {
@@ -355,70 +396,69 @@ class CombatEngine {
   }
 
   handleUnitDeath(deadUnit) {
-    if (deadUnit.isPlayer) {
-      // Check Multi-Wave Siege: Can summon 2nd hero?
-      if (this.wave < this.maxWaves && this.reserveAvatars.length > 0) {
-        this.wave++;
-        const nextAvatar = this.reserveAvatars.shift();
-        this.log(`⚠️ 第 1 隻先鋒陣亡！【車輪圍攻】召喚第 2 隻後援英雄：${nextAvatar.name} 接力進場！`, 'danger');
-        this.playerUnit = new CombatUnit(nextAvatar, true, 1, 4);
-        if (this.activeMutation && this.activeMutation.apply) {
-          this.activeMutation.apply(this.playerUnit);
-        }
-        if (window.AudioFX) window.AudioFX.playSummon();
-        this.notify();
-        return;
-      }
+    this.log(`💀 【單位陣亡】${deadUnit.name} 已被擊敗！`, deadUnit.isPlayer ? 'danger' : 'buff');
 
+    const livingPlayers = this.playerSquad.filter(u => !u.isDead());
+    const livingEnemies = this.enemySquad.filter(u => !u.isDead());
+
+    if (livingPlayers.length === 0) {
       this.isGameOver = true;
-      this.log(`💀 挑戰失敗！你已被關主 ${this.bossUnit.name} 擊敗！`, 'danger');
+      this.log(`💀 攻城失敗！3 人先鋒小隊已全數陣亡！`, 'danger');
       if (window.AudioFX) window.AudioFX.playDefeat();
       window.Realms.recordDefenseSuccess(this.currentRealm.id);
-    } else {
+    } else if (livingEnemies.length === 0) {
       this.isGameOver = true;
-      this.log(`👑 弒神勝利！你成功推倒了【${this.currentRealm.name}】的關主！`, 'victory');
+      this.log(`👑 弒神大捷！你成功剿滅要塞守軍，加冕為【${this.currentRealm.name}】新一代霸主！`, 'victory');
       if (window.AudioFX) window.AudioFX.playVictory();
-      // Crown Player as new Overlord!
-      window.Realms.crownNewOverlord(this.currentRealm.id, this.playerUnit.avatar, '玩家 @' + this.playerUnit.name);
+      window.Realms.crownNewOverlord(this.currentRealm.id, this.playerSquad[0].avatar, '玩家 @' + this.playerSquad[0].name);
+    } else if (deadUnit === this.selectedUnit) {
+      // Auto select next alive hero
+      this.selectedUnit = livingPlayers[0];
     }
     this.notify();
   }
 
-  // End Player Turn -> AI Turn
   endPlayerTurn() {
     if (!this.isPlayerTurn || this.isGameOver) return;
     this.isPlayerTurn = false;
     this.selectedCard = null;
-    this.log(`--- [第 ${this.turn} 回合結束] 關主開始行動 ---`, 'system');
+    this.setTacticalHint(`⏳ 關主與守軍正在調動兵力行動中……`);
+    this.log(`--- [第 ${this.turn} 回合結束] 關主與要塞守軍開始行動 ---`, 'system');
 
-    // Reset Boss AP and charge Mana
-    this.bossUnit.ap = 2;
-    this.bossUnit.stats.mana = Math.min(this.bossUnit.stats.maxMana, this.bossUnit.stats.mana + 2);
+    // Reset Enemy AP and Mana
+    this.enemySquad.forEach(e => {
+      e.ap = e.maxAp;
+      e.stats.mana = Math.min(e.stats.maxMana, e.stats.mana + 2);
+    });
 
     this.notify();
 
-    // Trigger Tactical AI
     setTimeout(() => {
-      window.AI.executeTurn(this, this.bossUnit, this.playerUnit);
-    }, 600);
+      window.AI.executeSquadTurn(this, this.enemySquad, this.playerSquad);
+    }, 500);
   }
 
-  // End AI Turn -> Start new Player Turn
   endAITurn() {
     if (this.isGameOver) return;
     this.turn++;
     this.isPlayerTurn = true;
-    this.playerUnit.ap = 2;
-    this.playerUnit.stats.mana = Math.min(this.playerUnit.stats.maxMana, this.playerUnit.stats.mana + 2);
 
-    // Draw 1-2 Cards
+    // Reset Player Squad AP & charge Mana
+    this.playerSquad.forEach(p => {
+      p.ap = p.maxAp;
+      p.stats.mana = Math.min(p.stats.maxMana, p.stats.mana + 2);
+    });
+
     const starter = window.CardDB.getStarterDeck();
     const newCard = starter[Math.floor(Math.random() * starter.length)];
-    if (this.playerHand.length < 7) {
-      this.playerHand.push(newCard);
-    }
+    if (this.playerHand.length < 7) this.playerHand.push(newCard);
 
-    this.log(`--- [第 ${this.turn} 回合] 你的回合開始！Mana +2，抽得【${newCard.name}】 ---`, 'system');
+    // Auto select first alive hero
+    const aliveHero = this.playerSquad.find(u => !u.isDead());
+    if (aliveHero) this.selectedUnit = aliveHero;
+
+    this.setTacticalHint(`👉 【第 ${this.turn} 回合】你的回合！選取英雄進行移動、發射重砲或施放卡牌！`);
+    this.log(`--- [第 ${this.turn} 回合] 你的回合開始！全員 AP 重置，抽得【${newCard.name}】 ---`, 'system');
     this.notify();
   }
 }

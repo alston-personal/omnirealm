@@ -158,6 +158,45 @@ class DNAEngine {
     };
   }
 
+  synthesizeAvatarSync(name, imageUrl, tokenId = null) {
+    const combinedHash = this.hashString((tokenId || '0') + name);
+    const element = this.elements[combinedHash % this.elements.length];
+    const archetype = this.archetypes[combinedHash % this.archetypes.length];
+    const passive = this.passives[(combinedHash >> 3) % this.passives.length];
+
+    const baseHp = 900 + (combinedHash % 400);
+    const baseAtk = 130 + ((combinedHash >> 2) % 70);
+    const baseDef = 30 + ((combinedHash >> 4) % 30);
+    const baseCrit = 10 + ((combinedHash >> 5) % 20);
+
+    return {
+      id: 'avatar_' + combinedHash,
+      name: name,
+      tokenId: tokenId || ('#' + (combinedHash % 9999).toString().padStart(4, '0')),
+      imageUrl: imageUrl,
+      element: element,
+      archetype: archetype,
+      rarity: 'S 級 史詩',
+      rarityColor: '#8b5cf6',
+      dnaHex: '0x' + combinedHash.toString(16).padStart(8, '0').toUpperCase(),
+      stats: {
+        maxHp: Math.floor(baseHp * archetype.hpMod),
+        currentHp: Math.floor(baseHp * archetype.hpMod),
+        atk: Math.floor(baseAtk * archetype.atkMod),
+        def: Math.floor(baseDef * archetype.defMod),
+        critRate: baseCrit,
+        mana: 3,
+        maxMana: 10,
+        speed: 2
+      },
+      passive: passive,
+      palette: {
+        primary: element.color,
+        accent: '#8b5cf6'
+      }
+    };
+  }
+
   // Pre-configured NFT Presets for Instant Play
   getPresetNFTs() {
     return [
