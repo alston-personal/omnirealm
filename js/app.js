@@ -3,8 +3,8 @@
 class AppController {
   constructor() {
     this.currentView = 'view-altar';
-    this.currentAvatar = null;
-    this.reserveAvatars = [];
+    this.activeSquadSlot = 0; // 0=Vanguard (前鋒), 1=Sniper (神射), 2=Assassin (刺客)
+    this.squadAvatars = [null, null, null];
     this.selectedRealm = null;
     this.userVault = {
       shard: 1500,
@@ -27,8 +27,14 @@ class AppController {
       });
     });
 
-    await this.selectPreset('preset_bayc');
+    // Initialize 3 Default Squad Avatars
+    this.squadAvatars[0] = await window.DNA.synthesizeAvatar(window.DNA.presets[0].name, window.DNA.presets[0].imageUrl, window.DNA.presets[0].tokenId);
+    this.squadAvatars[1] = await window.DNA.synthesizeAvatar(window.DNA.presets[1].name, window.DNA.presets[1].imageUrl, window.DNA.presets[1].tokenId);
+    this.squadAvatars[2] = await window.DNA.synthesizeAvatar(window.DNA.presets[2].name, window.DNA.presets[2].imageUrl, window.DNA.presets[2].tokenId);
+
     this.setupDropzone();
+    this.renderSquadSlotsUI();
+    this.renderHoloCard(this.squadAvatars[0]);
     this.renderRealms();
 
     window.Combat.onStateChange = (combat) => this.renderCombat(combat);
@@ -64,7 +70,34 @@ class AppController {
     if (usdcEl) usdcEl.textContent = this.userVault.usdc;
   }
 
-  // === Altar & NFT Synthesis ===
+  // === 3-Slot Squad Management ===
+  setSquadSlot(slotIndex) {
+    this.activeSquadSlot = slotIndex;
+    if (window.AudioFX) window.AudioFX.playClick();
+    this.renderSquadSlotsUI();
+    this.renderHoloCard(this.squadAvatars[slotIndex]);
+  }
+
+  renderSquadSlotsUI() {
+    const container = document.getElementById('altar-squad-slots');
+    if (!container) return;
+
+    const roles = ['👑 槽位 1：前鋒狂戰', '🏹 槽位 2：遠程神射', '🗡️ 槽位 3：游擊刺客'];
+    container.innerHTML = '';
+
+    this.squadAvatars.forEach((avatar, idx) => {
+      const slot = document.createElement('div');
+      slot.className = `squad-slot-tab ${this.activeSquadSlot === idx ? 'active' : ''}`;
+      slot.innerHTML = `
+        <div class="slot-role-tag">${roles[idx]}</div>
+        <div class="slot-hero-name">${avatar ? avatar.name : '未配置'}</div>
+      `;
+      slot.addEventListener('click', () => this.setSquadSlot(idx));
+      container.appendChild(slot);
+    });
+  }
+
+  // === Preset & Upload Selection for Active Slot ===
   async selectPreset(presetId) {
     const preset = window.DNA.presets.find(p => p.id === presetId);
     if (!preset) return;
@@ -74,18 +107,11 @@ class AppController {
       else c.classList.remove('active');
     });
 
-    this.currentAvatar = await window.DNA.synthesizeAvatar(preset.name, preset.imageUrl, preset.tokenId);
-    
-    // Setup 2 Squad Members (Sniper & Assassin)
-    const sniperPreset = window.DNA.presets[1];
-    const assassinPreset = window.DNA.presets[3];
+    const newAvatar = await window.DNA.synthesizeAvatar(preset.name, preset.imageUrl, preset.tokenId);
+    this.squadAvatars[this.activeSquadSlot] = newAvatar;
 
-    this.reserveAvatars = [
-      await window.DNA.synthesizeAvatar(sniperPreset.name, sniperPreset.imageUrl, sniperPreset.tokenId),
-      await window.DNA.synthesizeAvatar(assassinPreset.name, assassinPreset.imageUrl, assassinPreset.tokenId)
-    ];
-
-    this.renderHoloCard(this.currentAvatar);
+    this.renderSquadSlotsUI();
+    this.renderHoloCard(newAvatar);
     if (window.AudioFX) window.AudioFX.playSummon();
   }
 
@@ -120,8 +146,11 @@ class AppController {
     reader.onload = async (event) => {
       const imgUrl = event.target.result;
       const fileName = file.name.replace(/\.[^/.]+$/, "");
-      this.currentAvatar = await window.DNA.synthesizeAvatar(`自訂靈體 (${fileName})`, imgUrl, '#MINT');
-      this.renderHoloCard(this.currentAvatar);
+      const newAvatar = await window.DNA.synthesizeAvatar(`自訂靈體 (${fileName})`, imgUrl, '#MINT');
+      this.squadAvatars[this.activeSquadSlot] = newAvatar;
+
+      this.renderSquadSlotsUI();
+      this.renderHoloCard(newAvatar);
       if (window.AudioFX) window.AudioFX.playSummon();
     };
     reader.readAsDataURL(file);
@@ -129,7 +158,10 @@ class AppController {
 
   renderHoloCard(avatar) {
     const cardEl = document.getElementById('main-holo-card');
-    if (!cardEl) return;
+    if (!cardEl || !avatar) return;
+
+    const roles = ['前鋒隊長 (Vanguard)', '遠程神射 (Sniper)', '游擊刺客 (Assassin)'];
+    const currentRole = roles[this.activeSquadSlot];
 
     cardEl.innerHTML = `
       <div class="card-header-bar">
@@ -145,7 +177,7 @@ class AppController {
       </div>
       <div class="card-body-info">
         <div class="hero-name">${avatar.name}</div>
-        <div class="hero-archetype">${avatar.archetype.icon} ${avatar.archetype.name} · 先鋒隊長</div>
+        <div class="hero-archetype">${avatar.archetype.icon} ${avatar.archetype.name} · 【${currentRole}】</div>
         <div class="stat-grid-mini">
           <div class="stat-box">
             <div class="val">${avatar.stats.maxHp}</div>
@@ -203,9 +235,13 @@ class AppController {
             </div>
           </div>
 
+          <!-- Pathways Strategy Description -->
           <div style="background: rgba(0,0,0,0.3); border-radius: 8px; padding: 10px; margin-bottom: 12px;">
-            <div style="font-size: 11px; color: var(--text-muted);">🌪️ 極端法則：${realm.mutation.icon} <strong>${realm.mutation.name}</strong></div>
-            <div style="font-size: 11px; color: var(--text-main); margin-top: 2px;">${realm.mutation.summary}</div>
+            <div style="font-size: 11px; color: #38bdf8; font-weight: 700;">🛤️ 雙戰略進攻路線：</div>
+            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">
+              • <strong>西側石磚大道</strong>：安全推進，直通【以太魔導重砲】遠程轟炸<br>
+              • <strong>東側熔岩暗道</strong>：險要捷徑，直通【傳送符文陣】刺客繞後
+            </div>
           </div>
 
           <!-- Overlord Info -->
@@ -220,7 +256,7 @@ class AppController {
         </div>
 
         <button class="btn-cyber gold" style="width: 100%; font-size: 14px;" onclick="window.App.startBattle('${realm.id}')">
-          ⚔️ 派遣 3 人小隊攻城討伐
+          ⚔️ 派遣 3 人先鋒小隊出征
         </button>
       `;
 
@@ -230,24 +266,23 @@ class AppController {
 
   // === Start Battle ===
   startBattle(realmId) {
-    if (!this.currentAvatar) {
-      alert('請先在召喚台選擇或生成你的隊長 NFT 化身！');
+    if (!this.squadAvatars[0]) {
+      alert('請先在召喚台配置隊長！');
       return;
     }
     const realm = window.Realms.realms.find(r => r.id === realmId) || window.Realms.realms[0];
     this.selectedRealm = realm;
 
     this.switchView('view-battle');
-    window.Combat.initBattle(realm, this.currentAvatar, [...this.reserveAvatars]);
+    window.Combat.initBattle(realm, this.squadAvatars[0], [this.squadAvatars[1], this.squadAvatars[2]]);
   }
 
   // === Render Combat UI ===
   renderCombat(combat) {
-    // 1. Tactical Hint Banner
     const hintEl = document.getElementById('battle-tactical-hint');
     if (hintEl) hintEl.textContent = combat.tacticalHint;
 
-    // 2. Render 3-Hero Squad on Left Sidebar
+    // 1. Render 3-Hero Squad on Left Sidebar
     const squadContainer = document.getElementById('player-squad-list');
     if (squadContainer) {
       squadContainer.innerHTML = '';
@@ -275,7 +310,7 @@ class AppController {
       });
     }
 
-    // 3. Render Overlord Boss Card on Right Sidebar
+    // 2. Render Overlord Boss Card on Right Sidebar
     const boss = combat.enemySquad.find(e => e.role === 'boss') || combat.enemySquad[0];
     if (boss) {
       document.getElementById('boss-name').textContent = `${boss.name} (關主)`;
@@ -286,7 +321,7 @@ class AppController {
       document.getElementById('boss-avatar-img').src = boss.avatar.imageUrl;
     }
 
-    // 4. Render 7x7 Grid with Carcassonne Frame
+    // 3. Render 7x7 Grid with Visible Pathways & Carcassonne Frame
     const board = document.getElementById('combat-grid-board');
     if (board) {
       board.innerHTML = '';
@@ -298,6 +333,12 @@ class AppController {
           tile.className = 'grid-tile';
           tile.setAttribute('data-x', x);
           tile.setAttribute('data-y', y);
+
+          // Apply Pathway Terrain Class
+          const pathway = combat.pathways.find(p => p.x === x && p.y === y);
+          if (pathway) {
+            tile.classList.add(pathway.type.replace('_', '-'));
+          }
 
           // Render Unit
           const unit = combat.getUnitAt(x, y);
@@ -353,7 +394,6 @@ class AppController {
               } else if (unit && !unit.isPlayer) {
                 tile.classList.add('targetable');
               } else if (obs && obs.hp < 999) {
-                // Breakable crate
                 tile.classList.add('targetable');
               }
             }
@@ -365,10 +405,10 @@ class AppController {
       }
     }
 
-    // 5. Render Siege Weapon Operation Button if Hero is standing on one
+    // 4. Render Siege Weapon Operation Button
     this.renderSiegeControl(combat);
 
-    // 6. Render Hand Cards
+    // 5. Render Hand Cards
     const handContainer = document.getElementById('combat-hand-cards');
     if (handContainer) {
       handContainer.innerHTML = '';
@@ -395,7 +435,7 @@ class AppController {
       });
     }
 
-    // 7. Render Logs
+    // 6. Render Logs
     const logContainer = document.getElementById('combat-log-list');
     if (logContainer) {
       logContainer.innerHTML = '';
@@ -408,7 +448,7 @@ class AppController {
       logContainer.scrollTop = logContainer.scrollHeight;
     }
 
-    // 8. Check Game Over
+    // 7. Check Game Over
     if (combat.isGameOver) {
       const livingEnemies = combat.enemySquad.filter(e => !e.isDead());
       if (livingEnemies.length === 0) {
@@ -445,7 +485,6 @@ class AppController {
     }
   }
 
-  // === Player Click Actions ===
   handleTileClick(x, y) {
     const combat = window.Combat;
     if (!combat.isPlayerTurn || combat.isGameOver) return;
@@ -453,14 +492,14 @@ class AppController {
     const hero = combat.selectedUnit;
     if (!hero || hero.isDead()) return;
 
-    // 1. If clicked on a player squad member -> Switch Active Hero
+    // Switch Active Hero
     const clickedHero = combat.playerSquad.find(u => u.x === x && u.y === y && !u.isDead());
     if (clickedHero) {
       combat.selectHero(clickedHero);
       return;
     }
 
-    // 2. If a Card is selected -> Execute Card Target
+    // Execute Card Target
     if (combat.selectedCard) {
       const card = combat.selectedCard;
       if (hero.stats.mana < card.cost) {
@@ -482,20 +521,17 @@ class AppController {
       return;
     }
 
-    // 3. Normal Actions: Move or Attack
+    // Move or Attack
     const dist = combat.getDistance(hero.x, hero.y, x, y);
     if (dist === 1 && hero.ap >= 1) {
       const targetUnit = combat.getUnitAt(x, y);
       const targetObs = combat.getObstacleAt(x, y);
 
       if (targetUnit && !targetUnit.isPlayer) {
-        // Attack Enemy & Knockback
         combat.executeNormalAttack(hero, targetUnit);
       } else if (targetObs && targetObs.hp < 999) {
-        // Break wooden crate
         combat.attackObstacle(hero, targetObs);
       } else if (combat.isTileWalkable(x, y)) {
-        // Move
         combat.moveUnit(hero, x, y);
         hero.ap -= 1;
       }

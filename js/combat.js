@@ -48,6 +48,8 @@ class CombatEngine {
     this.grid = [];
     this.obstacles = []; // Rock walls, wooden crates
     this.siegeWeapons = []; // Aether cannon, Ballista, Warp gate
+    this.pathways = []; // Terrain roads & hazardous shortcuts
+    this.fogMatrix = []; // Fog of War state matrix (0=Unexplored, 1=Discovered, 2=Visible)
     this.traps = [];
     this.hazards = [];
     this.playerSquad = []; // 3-Hero Squad
@@ -75,16 +77,20 @@ class CombatEngine {
     this.logMessages = [];
     this.selectedCard = null;
 
-    // 1. Setup 7x7 Grid with Map Layout
+    // 1. Setup 7x7 Grid with Map Layout & Pathways
     this.grid = Array(this.gridSize).fill(null).map(() => Array(this.gridSize).fill(null));
+    this.pathways = JSON.parse(JSON.stringify(realm.mapLayout.pathways || []));
     this.obstacles = JSON.parse(JSON.stringify(realm.mapLayout.obstacles || []));
     this.siegeWeapons = JSON.parse(JSON.stringify(realm.mapLayout.siegeWeapons || []));
     this.hazards = JSON.parse(JSON.stringify(realm.mapLayout.hazards || []));
 
-    // 2. Setup 3-Hero Player Squad
+    // 2. Setup Fog of War Matrix (預留開視野拓撲)
+    this.fogMatrix = Array(this.gridSize).fill(null).map(() => Array(this.gridSize).fill(window.FogState ? window.FogState.VISIBLE : 2));
+
+    // 3. Setup 3-Hero Player Squad (3 人自選先鋒戰隊)
     const hero1 = new CombatUnit(mainAvatar, true, 2, 6, 'warrior'); // Center Vanguard
-    const sub1 = squadAvatars[0] || window.DNA.synthesizeAvatarSync('赤目武士 #1337', window.DNA.presets[1].imageUrl, '#1337');
-    const sub2 = squadAvatars[1] || window.DNA.synthesizeAvatarSync('石虎塔羅 #0021', window.DNA.presets[2].imageUrl, '#0021');
+    const sub1 = squadAvatars[0] || (window.DNA ? window.DNA.synthesizeAvatarSync('赤目武士 #1337', window.DNA.presets[1].imageUrl, '#1337') : null);
+    const sub2 = squadAvatars[1] || (window.DNA ? window.DNA.synthesizeAvatarSync('石虎塔羅 #0021', window.DNA.presets[2].imageUrl, '#0021') : null);
 
     const hero2 = new CombatUnit(sub1, true, 1, 6, 'sniper'); // Left Sniper
     const hero3 = new CombatUnit(sub2, true, 4, 6, 'assassin'); // Right Assassin

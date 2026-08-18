@@ -1,26 +1,34 @@
-// Realms & Carcassonne Modular Chunk Protocol for OmniRealm
+// Realms & Carcassonne Modular Chunk Protocol + Fog of War Schema for OmniRealm
 
 // 拓撲邊界地形定義 (Carcassonne Edge Types)
 const CarcassonneEdge = {
-  // 草地中穿過石磚道路: [草地, 道路, 草地]
   GRASS_ROAD_GRASS: ['grass', 'road', 'grass'],
-  // 全封閉玄武岩山脈絕壁: [山脈, 山脈, 山脈]
   ALL_MOUNTAIN: ['mountain', 'mountain', 'mountain'],
-  // 熔岩河流貫穿: [黑曜石, 熔岩流, 黑曜石]
   LAVA_RIVER: ['obsidian', 'lava', 'obsidian'],
-  // 要塞主城門通道: [石城牆, 鋼鐵要塞門, 石城牆]
   FORTRESS_GATE: ['wall', 'gate', 'wall'],
-  // 虛空深淵裂隙: [虛空, 重力漩渦, 虛空]
   VOID_RIFT: ['void', 'vortex', 'void'],
-  // 水晶魔力迴路: [秘銀, 奧術魔泉, 秘銀]
   MANA_CONDUIT: ['mithril', 'mana_spring', 'mithril'],
-  // 潮汐河道出口: [沙灘, 潮汐深水, 沙灘]
   TIDAL_CHANNEL: ['sand', 'water_deep', 'sand']
+};
+
+// 地形表面類型 (Terrain Tile Types for Strategic Pathways)
+const TerrainType = {
+  STONE_ROAD: { id: 'stone_road', name: '石磚大道', icon: '🛤️', moveCost: 1, desc: '平整石道，行軍加速' },
+  PLAINS: { id: 'plains', name: '草地碎石', icon: '🌿', moveCost: 1, desc: '一般地貌' },
+  CHOKEPOINT: { id: 'chokepoint', name: '山隘峽谷', icon: '⛰️', moveCost: 1, desc: '狹窄單行道，一夫當關' },
+  LAVA_CRAG: { id: 'lava_crag', name: '熔岩險徑', icon: '🌋', moveCost: 1, desc: '滾燙危險捷徑' }
+};
+
+// 戰爭迷霧狀態枚舉 (Fog of War State Schema - 預留未來開視野擴展)
+const FogState = {
+  UNEXPLORED: 0,   // 全黑未探索 (Blackout)
+  DISCOVERED: 1,   // 已探索但非當前視野 (Dim Silhouette)
+  VISIBLE: 2       // 當前視野明亮 (Active Vision)
 };
 
 class RealmSystem {
   constructor() {
-    this.storageKey = 'omnirealm_lineage_v2';
+    this.storageKey = 'omnirealm_lineage_v3';
     this.realms = [
       {
         id: 'realm_lava_fortress',
@@ -28,33 +36,27 @@ class RealmSystem {
         biome: 'lava',
         themeColor: '#ef4444',
         bgGradient: 'linear-gradient(135deg, #450a0a 0%, #180505 100%)',
-        // 🧩 卡卡頌式四向邊界地形匹配協議 (Carcassonne Topological Connectors)
+        
+        // 🧩 卡卡頌拓撲邊界
         carcassonneChunk: {
           chunkId: 'chunk_lava_01',
           gridDimensions: { width: 7, height: 7 },
           edges: {
-            north: {
-              name: '北側要塞城門',
-              profile: CarcassonneEdge.FORTRESS_GATE,
-              desc: '石城牆與重裝鋼鐵防禦門，通往深層王座'
-            },
-            south: {
-              name: '南側石磚大道',
-              profile: CarcassonneEdge.GRASS_ROAD_GRASS,
-              desc: '平原進攻大道，攻城先鋒由此進駐'
-            },
-            west: {
-              name: '西側玄武岩絕壁',
-              profile: CarcassonneEdge.ALL_MOUNTAIN,
-              desc: '不可逾越的高聳山脈，阻擋一切側翼通行'
-            },
-            east: {
-              name: '東側熔岩流通道',
-              profile: CarcassonneEdge.LAVA_RIVER,
-              desc: '滾燙熔岩河貫穿邊境，可對接同為熔岩地形之地塊'
-            }
+            north: { name: '北側要塞城門', profile: CarcassonneEdge.FORTRESS_GATE, desc: '石城牆與重裝鋼鐵防禦門' },
+            south: { name: '南側石磚大道', profile: CarcassonneEdge.GRASS_ROAD_GRASS, desc: '平原進攻大道' },
+            west: { name: '西側玄武岩絕壁', profile: CarcassonneEdge.ALL_MOUNTAIN, desc: '不可逾越的高聳山脈' },
+            east: { name: '東側熔岩流通道', profile: CarcassonneEdge.LAVA_RIVER, desc: '滾燙熔岩河貫穿邊境' }
           }
         },
+
+        // 🌫️ 戰爭迷霧與可視視野系統配置 (Fog of War Config - 預留結構)
+        fogConfig: {
+          enabled: false, // MVP 預設關閉，架構已完整就緒
+          defaultHeroVisionRadius: 2,
+          sniperVisionBonus: 1,
+          revealOnWalk: true
+        },
+
         mutation: {
           id: 'blood_moon',
           name: '血月祭典 (Blood Moon)',
@@ -66,20 +68,34 @@ class RealmSystem {
             unit.wallSmashDamage = 200;
           }
         },
-        // 7x7 地圖預設障礙與武器配置
+
+        // 7x7 地圖路徑化地貌矩陣 (7x7 Pathway Matrix)
         mapLayout: {
+          // 雙戰略分支路徑 (Strategic Pathways)
+          pathways: [
+            // 左路：石磚砲台大道 (X=1 & X=2, Y=6 -> Y=1)
+            { x: 1, y: 6, type: 'stone_road' }, { x: 2, y: 6, type: 'stone_road' },
+            { x: 1, y: 5, type: 'stone_road' }, { x: 1, y: 4, type: 'stone_road' },
+            { x: 1, y: 3, type: 'stone_road' }, { x: 1, y: 2, type: 'stone_road' },
+            { x: 2, y: 2, type: 'stone_road' }, { x: 3, y: 1, type: 'stone_road' },
+            // 右路：熔岩傳送暗道 (X=4 & X=5, Y=6 -> Y=2)
+            { x: 4, y: 6, type: 'stone_road' }, { x: 5, y: 5, type: 'lava_crag' },
+            { x: 5, y: 4, type: 'lava_crag' }, { x: 5, y: 3, type: 'lava_crag' },
+            { x: 5, y: 2, type: 'lava_crag' }, { x: 4, y: 1, type: 'lava_crag' }
+          ],
           obstacles: [
-            { x: 1, y: 1, type: 'rock_wall', icon: '🪨', name: '玄武岩壁', hp: 999 },
-            { x: 5, y: 1, type: 'rock_wall', icon: '🪨', name: '玄武岩壁', hp: 999 },
-            { x: 2, y: 3, type: 'rock_wall', icon: '🪨', name: '玄武岩壁', hp: 999 },
-            { x: 4, y: 3, type: 'rock_wall', icon: '🪨', name: '玄武岩壁', hp: 999 },
-            { x: 3, y: 4, type: 'wooden_crate', icon: '📦', name: '補給木箱', hp: 100, drops: 'heal_potion' },
-            { x: 1, y: 5, type: 'wooden_crate', icon: '📦', name: '魔力木箱', hp: 100, drops: 'mana_crystal' }
+            { x: 0, y: 2, type: 'rock_wall', icon: '🪨', name: '玄武岩壁', hp: 999 },
+            { x: 2, y: 3, type: 'rock_wall', icon: '🪨', name: '要塞屏障', hp: 999 },
+            { x: 4, y: 3, type: 'rock_wall', icon: '🪨', name: '要塞屏障', hp: 999 },
+            { x: 6, y: 2, type: 'rock_wall', icon: '🪨', name: '玄武岩壁', hp: 999 },
+            { x: 3, y: 3, type: 'chokepoint_gate', icon: '🚪', name: '隘口鐵閘', hp: 150 },
+            { x: 1, y: 4, type: 'wooden_crate', icon: '📦', name: '補給木箱', hp: 100, drops: 'heal_potion' },
+            { x: 5, y: 5, type: 'wooden_crate', icon: '📦', name: '魔力木箱', hp: 100, drops: 'mana_crystal' }
           ],
           siegeWeapons: [
-            { x: 5, y: 4, type: 'aether_cannon', icon: '💣', name: '以太魔導重砲', desc: '直線全屏貫穿轟炸 (500 傷害 + 轟碎障礙)', apCost: 1 },
-            { x: 1, y: 3, type: 'siege_ballista', icon: '🏹', name: '守城巨弩', desc: '超遠程狙殺 (350 傷害 + 定身 1 回合)', apCost: 1 },
-            { x: 5, y: 2, type: 'warp_gate', icon: '🌀', name: '傳送符文陣', desc: '瞬間傳送至對角符文', targetX: 1, targetY: 5 }
+            { x: 1, y: 2, type: 'aether_cannon', icon: '💣', name: '以太魔導重砲', desc: '直線全屏貫穿轟炸 (500 傷害 + 轟碎障礙)', apCost: 1 },
+            { x: 2, y: 4, type: 'siege_ballista', icon: '🏹', name: '守城巨弩', desc: '超遠程狙殺 (350 傷害 + 定身 1 回合)', apCost: 1 },
+            { x: 5, y: 2, type: 'warp_gate', icon: '🌀', name: '傳送符文陣', desc: '瞬間傳送至對角符文', targetX: 2, targetY: 5 }
           ],
           hazards: [
             { x: 3, y: 2, type: 'lava_pit', icon: '🌋', name: '沸騰熔岩', dmg: 120 }
@@ -98,8 +114,7 @@ class RealmSystem {
           avatarImg: window.DNA ? window.DNA.createSVGApe('#dc2626', '#450a0a', 'Lava God') : ''
         },
         history: [
-          { gen: 6, name: '@FireDancer', reignHours: 24, kills: 9, overthrownBy: '@Ignis_King' },
-          { gen: 5, name: '@MagmaKnight', reignHours: 18, kills: 5, overthrownBy: '@FireDancer' }
+          { gen: 6, name: '@FireDancer', reignHours: 24, kills: 9, overthrownBy: '@Ignis_King' }
         ]
       },
       {
@@ -118,6 +133,11 @@ class RealmSystem {
             east: { name: '東側星雲通道', profile: CarcassonneEdge.MANA_CONDUIT, desc: '充斥以太星塵之魔力迴路' }
           }
         },
+        fogConfig: {
+          enabled: false,
+          defaultHeroVisionRadius: 2,
+          sniperVisionBonus: 2
+        },
         mutation: {
           id: 'zerog_push',
           name: '失重深淵 (Zero-G Void)',
@@ -130,6 +150,11 @@ class RealmSystem {
           }
         },
         mapLayout: {
+          pathways: [
+            { x: 1, y: 6, type: 'stone_road' }, { x: 3, y: 6, type: 'stone_road' }, { x: 5, y: 6, type: 'stone_road' },
+            { x: 2, y: 4, type: 'stone_road' }, { x: 4, y: 4, type: 'stone_road' },
+            { x: 3, y: 2, type: 'stone_road' }
+          ],
           obstacles: [
             { x: 2, y: 1, type: 'rock_wall', icon: '🪨', name: '浮空巨石', hp: 999 },
             { x: 4, y: 1, type: 'rock_wall', icon: '🪨', name: '浮空巨石', hp: 999 },
@@ -243,3 +268,5 @@ class RealmSystem {
 const Realms = new RealmSystem();
 window.Realms = Realms;
 window.CarcassonneEdge = CarcassonneEdge;
+window.TerrainType = TerrainType;
+window.FogState = FogState;
