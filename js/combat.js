@@ -135,6 +135,17 @@ class CombatEngine {
       this.enemySquad.forEach(u => this.activeMutation.apply(u));
     }
 
+    // Check & Apply Series NFT Realm Blessings
+    this.playerSquad.forEach(hero => {
+      if (hero.avatar && hero.avatar.series && hero.avatar.series.applyBlessing) {
+        const triggered = hero.avatar.series.applyBlessing(this.playerSquad, realm);
+        if (triggered) {
+          this.log(`🌟 【系列專屬神域加成激活】${hero.avatar.series.name} 觸發【${hero.avatar.series.blessingName}】！`, 'victory');
+          this.log(`📜 加成效果：${hero.avatar.series.blessingDesc}`, 'buff');
+        }
+      }
+    });
+
     // Initial Hand Cards
     this.playerHand = window.CardDB.getStarterDeck().slice(0, 5);
 

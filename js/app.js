@@ -163,9 +163,19 @@ class AppController {
     const roles = ['前鋒隊長 (Vanguard)', '遠程神射 (Sniper)', '游擊刺客 (Assassin)'];
     const currentRole = roles[this.activeSquadSlot];
 
+    let seriesHtml = '';
+    if (avatar.series) {
+      seriesHtml = `
+        <div class="series-blessing-box">
+          <strong>🌟 ${avatar.series.name}</strong>
+          <div>${avatar.series.blessingDesc}</div>
+        </div>
+      `;
+    }
+
     cardEl.innerHTML = `
       <div class="card-header-bar">
-        <div class="rarity-badge" style="color: ${avatar.rarityColor}; border-color: ${avatar.rarityColor};">${avatar.rarity}</div>
+        <div class="rarity-badge ${avatar.rarity.id}" style="color: ${avatar.rarity.color};">${avatar.rarity.name}</div>
         <div class="token-id-tag">${avatar.tokenId}</div>
       </div>
       <div class="avatar-image-frame">
@@ -196,6 +206,7 @@ class AppController {
           <strong>⚡ 宿命被動：${avatar.passive.name}</strong>
           <div>${avatar.passive.desc}</div>
         </div>
+        ${seriesHtml}
       </div>
     `;
   }

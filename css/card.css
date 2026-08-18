@@ -69,12 +69,58 @@
   font-family: var(--font-display);
   font-size: 11px;
   font-weight: 900;
-  padding: 3px 8px;
+  padding: 4px 10px;
   border-radius: 6px;
   letter-spacing: 1px;
   text-transform: uppercase;
-  background: rgba(0, 0, 0, 0.6);
-  border: 1px solid currentColor;
+  background: rgba(0, 0, 0, 0.7);
+  border: 1.5px solid currentColor;
+  box-shadow: 0 0 10px currentColor;
+}
+
+.rarity-badge.UR {
+  background: linear-gradient(135deg, rgba(236, 72, 153, 0.3), rgba(139, 92, 246, 0.3));
+  border-color: #ec4899;
+  color: #ec4899;
+  box-shadow: 0 0 16px rgba(236, 72, 153, 0.7);
+  animation: pulse-border-cyan 1.5s infinite;
+}
+
+.rarity-badge.SSR {
+  border-color: #f59e0b;
+  color: #f59e0b;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.6);
+}
+
+.rarity-badge.SR {
+  border-color: #a855f7;
+  color: #a855f7;
+  box-shadow: 0 0 10px rgba(168, 85, 247, 0.5);
+}
+
+.rarity-badge.R {
+  border-color: #38bdf8;
+  color: #38bdf8;
+}
+
+.rarity-badge.N {
+  border-color: #94a3b8;
+  color: #94a3b8;
+}
+
+.series-blessing-box {
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px dashed var(--accent-gold);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-top: 10px;
+  font-size: 11px;
+}
+
+.series-blessing-box strong {
+  color: var(--accent-gold);
+  display: block;
+  margin-bottom: 2px;
 }
 
 .token-id-tag {
